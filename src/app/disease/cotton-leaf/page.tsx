@@ -43,14 +43,15 @@ export default function CottonLeafDiseaseDetection() {
             });
 
             if (!response.ok) {
-                throw new Error(t.error);
+                const errorData = await response.json().catch(() => null);
+                throw new Error(errorData?.error || t.error);
             }
 
             const data = await response.json();
             setResult(data.result);
         } catch (err) {
             console.error("Error:", err);
-            setError(t.error);
+            setError(err instanceof Error ? err.message : t.error);
         } finally {
             setLoading(false);
         }

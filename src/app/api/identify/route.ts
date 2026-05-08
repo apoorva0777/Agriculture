@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { enrichPlantIdentificationResult } from "@/lib/plant-profile";
 
 const apiKey = process.env.GEMINI_API_KEY;
 
@@ -13,6 +14,7 @@ export async function POST(request: NextRequest) {
   try {
     const contentType = request.headers.get("content-type");
     let imageParts: any[] = [];
+    let sourceHint: string | undefined;
 
     // Handle file upload
     if (contentType?.includes("multipart/form-data")) {
@@ -21,6 +23,7 @@ export async function POST(request: NextRequest) {
       const imageUrl = data.get("imageUrl") as string;
 
       if (image) {
+        sourceHint = image.name;
         imageParts = [
           {
             inlineData: {
@@ -30,6 +33,7 @@ export async function POST(request: NextRequest) {
           },
         ];
       } else if (imageUrl) {
+        sourceHint = imageUrl;
         // Handle URL-based image
         try {
           const response = await fetch(imageUrl);
@@ -62,6 +66,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: "No image URL provided" }, { status: 400 });
       }
 
+      sourceHint = imageUrl;
+
       try {
         const response = await fetch(imageUrl);
         if (!response.ok) {
@@ -93,8 +99,12 @@ export async function POST(request: NextRequest) {
 
     const result = await model.generateContent([prompt, ...imageParts]);
     const text = result.response.text();
+  const enrichment = await enrichPlantIdentificationResult(text, sourceHint);
 
-    return NextResponse.json({ result: text });
+    return NextResponse.json({
+      result: enrichment.text,
+      profileSource: enrichment.profileSource,
+    });
   } catch (error: any) {
     console.error("Error identifying plant:", error);
     return NextResponse.json(

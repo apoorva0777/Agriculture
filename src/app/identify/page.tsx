@@ -60,7 +60,10 @@ export default function Home() {
       }
 
       const data = await response.json();
-      setResult(data.result);
+      const fallbackNote = data?.degraded
+        ? "\n\nNote: the AI model was unavailable, so this is a limited-confidence fallback result."
+        : "";
+      setResult(`${data.result || "No result returned."}${fallbackNote}`);
     } catch (error: any) {
       console.error("Error:", error);
       setResult(`${t.error}\n${error.message}`);

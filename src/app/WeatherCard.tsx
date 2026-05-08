@@ -106,16 +106,16 @@ const WeatherCard: React.FC<WeatherCardProps>= ({className}) => {
     setWeather(null);
 
     const today = new Date();
-    const minValidDate = addDays(today, 14); // 14 days from today
-    const maxValidDate = addDays(today, 300); // 300 days from today
+    today.setHours(0, 0, 0, 0);
+    const minValidDate = today;
+    const maxValidDate = addDays(today, 16);
 
-    let inputDate = new Date(date); // Convert selected date to a Date object
+    let inputDate = new Date(date);
 
-    // Check if the date is within the valid range
     if (isBefore(inputDate, minValidDate)) {
-      inputDate = minValidDate; // Adjust to the minimum valid date
+      inputDate = minValidDate;
     } else if (isAfter(inputDate, maxValidDate)) {
-      inputDate = maxValidDate; // Adjust to the maximum valid date
+      inputDate = maxValidDate;
     }
 
     try {

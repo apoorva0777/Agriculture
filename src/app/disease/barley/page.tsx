@@ -44,14 +44,15 @@ export default function PotatoDiseaseDetection() {
             });
 
             if (!response.ok) {
-                throw new Error("Failed to detect barley disease");
+                const errorData = await response.json().catch(() => null);
+                throw new Error(errorData?.error || "Failed to detect barley disease");
             }
 
             const data = await response.json();
             setResult(data.result);
         } catch (err) {
             console.error("Error:", err);
-            setError(t.error);
+            setError(err instanceof Error ? err.message : t.error);
         } finally {
             setLoading(false);
         }

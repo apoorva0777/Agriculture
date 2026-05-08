@@ -1,6 +1,6 @@
 "use client";
 import React, { useEffect, useState } from 'react';
-import { Globe, ChevronDown, Phone, BarChart2, Rocket, DollarSign } from 'lucide-react';
+import { Globe, ChevronDown, Phone, BarChart2, Rocket, DollarSign, Bot } from 'lucide-react';
 import { SignInButton, SignedIn, SignedOut, UserButton } from '@clerk/nextjs';
 import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
@@ -12,10 +12,11 @@ interface NavbarProps {
 
 const translations = {
   en: {
-    appName: 'ArgiVision',
+    appName: 'AgriVision',
     analysis: 'Analysis',
     robofarmer: 'RoboFarmer',
     economicStatus: 'Economic Status',
+    smartWms: 'Smart WMS AI',
     phone: 'Initiating call...',
     soilAnalysis: 'Soil Analysis',
     cropHealth: 'Crop Health',
@@ -32,6 +33,7 @@ const translations = {
     analysis: 'विश्लेषण',
     robofarmer: 'रोबोफ़ार्मर',
     economicStatus: 'आर्थिक स्थिति',
+    smartWms: 'स्मार्ट WMS एआई',
     phone: 'कॉल शुरू हो रही है...',
     soilAnalysis: 'मिट्टी विश्लेषण',
     cropHealth: 'फसल स्वास्थ्य',
@@ -119,10 +121,18 @@ const Navbar: React.FC<NavbarProps> = ({ onLanguageChange }) => {
               isOpen={openDropdown === 'economic'}
               onToggle={() => handleDropdownToggle('economic')}
             />
+            <Link
+              href="/wms"
+              className="flex items-center text-gray-700 hover:text-green-500 dark:text-gray-300 dark:hover:text-green-400"
+            >
+              <Bot className="w-5 h-5 mr-1" />
+              <span>{t.smartWms}</span>
+            </Link>
           </div>
           <div className="flex items-center space-x-4">
             <button
               onClick={() => console.log(t.phone)}
+              aria-label="Initiate phone call"
               className="flex items-center text-gray-700 hover:text-green-500 dark:text-gray-300"
             >
               <Phone className="w-5 h-5" />
@@ -188,7 +198,6 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({ title, icon, options, isOpe
         className="flex items-center text-gray-700 hover:text-green-500 dark:text-gray-300 dark:hover:text-green-400"
         onClick={onToggle}
         aria-haspopup="true"
-        aria-expanded={isOpen}
       >
         {icon}
         <span>{title}</span>

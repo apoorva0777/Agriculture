@@ -8,11 +8,12 @@ const googleApiKey =
 const DEFAULT_MODELS = [
   process.env.GEMINI_MODEL,
   process.env.GOOGLE_MODEL,
+  "gemini-flash-latest",
   "gemini-2.5-flash",
   "gemini-2.0-flash-001",
   "gemini-2.0-flash",
-  "gemini-1.5-flash-latest",
-  "gemini-1.5-pro-latest",
+  "gemini-pro-latest",
+  "gemini-2.5-pro",
 ].filter(Boolean) as string[];
 
 const genAI = googleApiKey ? new GoogleGenerativeAI(googleApiKey) : null;
@@ -24,6 +25,23 @@ const isModelNotFoundError = (error: unknown) => {
   const message = `${maybeError.message || ""} ${maybeError.statusText || ""}`.toLowerCase();
 
   return maybeError.status === 404 || message.includes("not found") || message.includes("is not supported");
+};
+
+const isTransientGeminiError = (error: unknown) => {
+  if (!error || typeof error !== "object") return false;
+
+  const maybeError = error as { status?: number; message?: string; statusText?: string };
+  const message = `${maybeError.message || ""} ${maybeError.statusText || ""}`.toLowerCase();
+
+  return (
+    maybeError.status === 429 ||
+    maybeError.status === 500 ||
+    maybeError.status === 503 ||
+    message.includes("service unavailable") ||
+    message.includes("high demand") ||
+    message.includes("temporarily") ||
+    message.includes("try again later")
+  );
 };
 
 export const isGeminiConfigured = () => Boolean(genAI);
@@ -43,7 +61,10 @@ export async function generateTextWithGemini(prompt: string) {
       return response.text();
     } catch (error) {
       lastError = error;
-      if (!isModelNotFoundError(error)) {
+      const status = (error as { status?: number })?.status;
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[gemini] model "${modelName}" failed (status=${status ?? "?"}): ${message.slice(0, 200)}`);
+      if (!isModelNotFoundError(error) && !isTransientGeminiError(error)) {
         throw error;
       }
     }
@@ -70,7 +91,10 @@ export async function generateVisionWithGemini(
       return response.text();
     } catch (error) {
       lastError = error;
-      if (!isModelNotFoundError(error)) {
+      const status = (error as { status?: number })?.status;
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[gemini] model "${modelName}" failed (status=${status ?? "?"}): ${message.slice(0, 200)}`);
+      if (!isModelNotFoundError(error) && !isTransientGeminiError(error)) {
         throw error;
       }
     }

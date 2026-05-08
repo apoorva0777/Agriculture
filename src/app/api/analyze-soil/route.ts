@@ -1,51 +1,56 @@
-import { NextResponse } from 'next/server'
-import { GoogleGenerativeAI } from '@google/generative-ai'
+import { NextRequest, NextResponse } from "next/server";
+import { generateVisionWithGemini, isGeminiConfigured } from "@/lib/gemini";
+import { generateVisionWithOpenAI, isOpenAIConfigured } from "@/lib/openai";
 
-// Initialize the Google Generative AI client
-const genAI = new GoogleGenerativeAI(process.env.NEW_GOOGLE_API_KEY as string)
+const PROMPT = `You are an expert soil scientist with over 15 years of experience analyzing soil samples and images.
+Analyze the provided soil image and produce a concise but structured assessment covering:
+- Soil texture (sandy / loamy / clayey / silty, plus any composite description)
+- Visible color and what it suggests about organic matter
+- Likely pH range and rough nutrient outlook (N, P, K)
+- Any visible deficiencies, compaction, salinity, or moisture issues
+- 4-6 crops that would suit this soil with brief reasoning
+- 3 actionable recommendations to improve soil health
+Keep the response under 220 words and use plain headings.`;
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+  let payload: { image?: string };
   try {
-    const { image } = await request.json()
-
-    if (!image) {
-      return NextResponse.json({ error: 'No image provided' }, { status: 400 })
-    }
-
-    // Decode base64 image
-    const buffer = Buffer.from(image.split(',')[1], 'base64')
-
-    // Call Gemini API
-    const model = await genAI.getGenerativeModel({ model: 'gemini-1.5-flash' }) // Ensure this is resolved correctly.
-    const result = await model.generateContent([
-      `You are an expert soil scientist with over 15 years of experience in analyzing soil samples and images. Your expertise lies in identifying soil types, textures, and colors, as well as recommending suitable crops based on the soil characteristics you observe.
-
-Your task is to analyze an image of soil that will be provided to you and provide a detailed description. Here are the specifics regarding the image you will analyze:
-
-- Soil Image: 
-- Location: 
-- Climate Type: 
-- Any Known Soil Amendments: 
-
-As you analyze the image, please keep the following in mind: consider the visual cues in the image to determine key soil characteristics such as its texture (sandy, loamy, clayey, etc.), color (base colors, variations), and any observable features. Based on this analysis, provide recommendations for potential crops that could thrive in this soil.
-
-If applicable, you may also include how soil health can be enhanced for better crop yields based on the observed characteristics.`,
-      {
-        inlineData: {
-          mimeType: 'image/jpeg',
-          data: buffer.toString('base64')
-        }
-      }
-    ])
-
-    const analysis = result.response?.text()
-
-    return NextResponse.json({ analysis })
-  } catch (error) {
-    console.error('Error analyzing soil:', error)
-    return NextResponse.json({ error: 'Error analyzing soil' }, { status: 500 })
+    payload = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
-}
 
-// Update to new API config format
-export const runtime = 'edge' // If edge runtime is required, otherwise use 'nodejs'
+  const { image } = payload;
+  if (!image || typeof image !== "string") {
+    return NextResponse.json({ error: "No image provided" }, { status: 400 });
+  }
+
+  const match = image.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+  const mimeType = match ? match[1] : "image/jpeg";
+  const base64Data = match ? match[2] : image.replace(/^data:.*;base64,/, "");
+
+  const imageParts = [{ inlineData: { data: base64Data, mimeType } }];
+
+  if (isGeminiConfigured()) {
+    try {
+      const analysis = await generateVisionWithGemini(PROMPT, imageParts);
+      return NextResponse.json({ analysis, provider: "gemini" });
+    } catch (geminiError) {
+      console.error("Gemini failed for soil analysis, attempting OpenAI fallback:", geminiError);
+    }
+  }
+
+  if (isOpenAIConfigured()) {
+    try {
+      const analysis = await generateVisionWithOpenAI(PROMPT, imageParts[0].inlineData);
+      return NextResponse.json({ analysis, provider: "openai" });
+    } catch (openaiError) {
+      console.error("OpenAI failed for soil analysis:", openaiError);
+    }
+  }
+
+  return NextResponse.json(
+    { error: "Soil analysis is temporarily unavailable. All AI providers failed." },
+    { status: 503 }
+  );
+}

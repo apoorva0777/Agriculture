@@ -22,12 +22,6 @@ export default function CropDashboard() {
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const sanitizedCrop = cropData.trim()
-    if (!sanitizedCrop) {
-      setError('Please enter a crop name.')
-      return
-    }
-
     setLoading(true)
     setError(null)
     setRecommendation(null)
@@ -37,7 +31,7 @@ export default function CropDashboard() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ cropData: sanitizedCrop }),
+        body: JSON.stringify({ cropData }),
       })
 
 
@@ -48,14 +42,14 @@ export default function CropDashboard() {
       setRecommendation(data.recommendation)
       console.log(data.recommendation)
 
-      const waterResponse = await fetch(`/api/water-consumption?crop=${encodeURIComponent(sanitizedCrop)}`)
+      const waterResponse = await fetch(`/api/water-consumption?crop=${cropData}`)
       if (waterResponse.ok) {
         const waterData = await waterResponse.json()
         setWaterConsumption(waterData)
         console.log(waterData)
       }
 
-      const electricResponse = await fetch(`/api/electric-consumption?crop=${encodeURIComponent(sanitizedCrop)}`)
+      const electricResponse = await fetch(`/api/electric-consumption?crop=${cropData}`)
       if (electricResponse.ok) {
         const electricData = await electricResponse.json()
         setElectricConsumption(electricData)
@@ -71,119 +65,25 @@ export default function CropDashboard() {
     }
   }
 
-  const parseRecommendation = (text: string): Record<string, string> => {
-    const parsed: Record<string, string> = {}
-    const sectionRegex = /(?:^|\n)(?:#{1,3}\s*)?(?:\d+\.\s*)?([^:\n]+):\s*\n([\s\S]*?)(?=\n(?:#{1,3}\s*)?(?:\d+\.\s*)?[^:\n]{2,80}:\s*\n|$)/g
+  const parseRecommendation = (text: string): Record<string, any> => {
+    const sections = text.split('###').filter(section => section.trim() !== '')
+    return sections.reduce((acc: Record<string, any>, section: string) => {
+      const [title, ...content] = section.split('\n');
+      const key = title.trim().replace(/^\d+\.\s*/, '').replace(/:/g, '');
+      let value = content.join('\n').trim();
 
-    let match: RegExpExecArray | null
-    while ((match = sectionRegex.exec(text)) !== null) {
-      const key = match[1].trim().replace(/\*/g, '')
-      const value = match[2]
-        .replace(/\*/g, '')
-        .split('\n')
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .join('\n')
+      // Remove asterisks, clean up the text, and preserve newlines
+      value = value
+        .replace(/\*/g, '')                        // Remove all asterisks
+        .split('\n')                               // Split by newlines
+        .map(line => line.trim())                  // Trim each line
+        .filter(Boolean)                           // Remove empty lines
+        .join('\n');                               // Join with '\n' to keep new lines
 
-      parsed[key] = value
-    }
-
-    if (Object.keys(parsed).length === 0) {
-      parsed['AI Generated Tips'] = text
-    }
-
-    return parsed
-  }
-
-  const getCleanValue = (value?: string) => (value ? value.replace(/\r/g, '').replace(/\*/g, '').trim() : '')
-
-  const getDisplayValue = (value?: string) => getCleanValue(value) || 'Not available'
-
-  const getRiskValue = (value?: string) => {
-    const matched = getCleanValue(value).match(/\d+/)
-    return matched ? Number(matched[0]) : 0
-  }
-
-  const getLines = (value?: string) => {
-    const cleaned = getCleanValue(value)
-    if (!cleaned) return []
-
-    const lines = cleaned
-      .split('\n')
-      .map((line) => line.replace(/^[-*•]\s*/, '').trim())
-      .filter(Boolean)
-
-    if (lines.length > 1) return lines
-
-    return cleaned
-      .split(/;\s+|(?<=\.)\s+(?=[A-Z])/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-  }
-
-  const renderFormattedList = (value?: string) => {
-    const items = getLines(value)
-
-    if (!items.length) {
-      return <p className="text-sm text-muted-foreground">Not available</p>
-    }
-
-    return (
-      <ul className="space-y-2">
-        {items.map((item, index) => (
-          <li
-            key={`${item}-${index}`}
-            className="rounded-md border border-emerald-100 bg-emerald-50/60 px-3 py-2 text-sm leading-relaxed"
-          >
-            {item}
-          </li>
-        ))}
-      </ul>
-    )
-  }
-
-  const renderWaterConsumptionInfo = () => {
-    if (Array.isArray(waterConsumption) && waterConsumption.length > 0) {
-      return (
-        <ul className="space-y-2">
-          {waterConsumption.map((entry: any, index: number) => {
-            const stage = getDisplayValue(entry?.growth_stage ? String(entry.growth_stage) : undefined)
-            const rawValue = entry?.water_consumption ?? entry?.water_requirement ?? entry?.value
-            const unit = entry?.unit ? String(entry.unit) : 'mm'
-
-            return (
-              <li
-                key={`${stage}-${index}`}
-                className="rounded-md border border-blue-100 bg-blue-50/60 px-3 py-2"
-              >
-                <p className="text-xs uppercase tracking-wide text-blue-700">{stage}</p>
-                <p className="text-sm font-semibold text-slate-800">
-                  {rawValue !== undefined && rawValue !== null ? `${rawValue} ${unit}` : 'Not available'}
-                </p>
-              </li>
-            )
-          })}
-        </ul>
-      )
-    }
-
-    if (waterConsumption && typeof waterConsumption === 'object') {
-      const pairs = Object.entries(waterConsumption as Record<string, unknown>)
-      if (pairs.length > 0) {
-        return (
-          <ul className="space-y-2">
-            {pairs.map(([key, value]) => (
-              <li key={key} className="rounded-md border border-blue-100 bg-blue-50/60 px-3 py-2 text-sm">
-                <span className="font-semibold text-slate-700">{key.replace(/_/g, ' ')}: </span>
-                <span className="text-slate-800">{String(value)}</span>
-              </li>
-            ))}
-          </ul>
-        )
-      }
-    }
-
-    return renderFormattedList(parsedRecommendation?.['Water Consumption'])
+      acc[key] = value
+      console.log(key, value);
+      return acc
+    }, {})
   }
 
   const parsedRecommendation = recommendation ? parseRecommendation(recommendation) : null
@@ -250,7 +150,9 @@ export default function CropDashboard() {
               <CardTitle className="flex items-center"><Thermometer className="mr-2" /> Best Conditions for Crop</CardTitle>
             </CardHeader>
             <CardContent>
-              {renderFormattedList(parsedRecommendation['Best Conditions for Crop'])}
+              {parsedRecommendation['Best Conditions for Crop'].split('\n').map((line: string, index: number) => (
+                <p key={index} className="mb-2">{line}</p>
+              ))}
             </CardContent>
           </Card>
 
@@ -259,11 +161,7 @@ export default function CropDashboard() {
               <CardTitle className="flex items-center"><TrendingUp className="mr-2" /> Current Price in Market</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3">
-                <p className="text-2xl font-bold leading-snug whitespace-pre-line">
-                  {getDisplayValue(parsedRecommendation['Current Price in Market'])}
-                </p>
-              </div>
+              <p className="text-2xl font-bold mb-2">{parsedRecommendation['Current Price in Market']}</p>
             </CardContent>
           </Card>
 
@@ -272,9 +170,7 @@ export default function CropDashboard() {
               <CardTitle className="flex items-center"><Sun className="mr-2" /> Best Weather</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="rounded-md bg-slate-50 p-3 text-sm leading-relaxed whitespace-pre-line">
-                {getDisplayValue(parsedRecommendation['Best Weather'])}
-              </p>
+              <p>{parsedRecommendation['Best Weather']}</p>
             </CardContent>
           </Card>
 
@@ -283,9 +179,7 @@ export default function CropDashboard() {
               <CardTitle className="flex items-center"><Droplet className="mr-2" /> pH Level</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="rounded-md bg-slate-50 p-3 text-sm leading-relaxed whitespace-pre-line">
-                {getDisplayValue(parsedRecommendation['pH Level'])}
-              </p>
+              <p>{parsedRecommendation['pH Level']}</p>
             </CardContent>
           </Card>
 
@@ -294,7 +188,11 @@ export default function CropDashboard() {
               <CardTitle className="flex items-center"><ShieldCheck className="mr-2" /> Tips to Protect</CardTitle>
             </CardHeader>
             <CardContent>
-              {renderFormattedList(parsedRecommendation['Tips to Protect'])}
+              <ul className="list-disc list-inside space-y-2">
+                {parsedRecommendation['Tips to Protect'].split('\n').map((tip: string, index: number) => (
+                  <li key={index}>{tip}</li>
+                ))}
+              </ul>
             </CardContent>
           </Card>
 
@@ -325,7 +223,9 @@ export default function CropDashboard() {
                   )}
                 </TabsContent>
                 <TabsContent value="info">
-                  {renderWaterConsumptionInfo()}
+                  {parsedRecommendation['Water Consumption'].split('\n').map((tip: string, index: number) => (
+                    <li key={index}>{tip}</li>
+                  ))}
                 </TabsContent>
               </Tabs>
             </CardContent>
@@ -367,7 +267,9 @@ export default function CropDashboard() {
                   )}
                 </TabsContent>
                 <TabsContent value="info">
-                  {renderFormattedList(parsedRecommendation['Electric Consumption'])}
+                  {parsedRecommendation['Electric Consumption'].split('\n').map((tip: string, index: number) => (
+                    <li key={index}>{tip}</li>
+                  ))}
                 </TabsContent>
               </Tabs>
             </CardContent>
@@ -377,7 +279,7 @@ export default function CropDashboard() {
               <CardTitle className="flex items-center"><MapPin className="mr-2" /> Best Places to Grow in India</CardTitle>
             </CardHeader>
             <CardContent>
-              {renderFormattedList(parsedRecommendation['Best Places to Grow in India'])}
+              <p>{parsedRecommendation['Best Places to Grow in India']}</p>
             </CardContent>
           </Card>
 
@@ -386,7 +288,7 @@ export default function CropDashboard() {
               <CardTitle className="flex items-center"><Leaf className="mr-2" /> AI Generated Tips</CardTitle>
             </CardHeader>
             <CardContent>
-              {renderFormattedList(parsedRecommendation['AI Generated Tips'])}
+              <p>{parsedRecommendation['AI Generated Tips']}</p>
             </CardContent>
           </Card>
 
@@ -395,7 +297,7 @@ export default function CropDashboard() {
               <CardTitle className="flex items-center"><Users className="mr-2" /> Top Consumers</CardTitle>
             </CardHeader>
             <CardContent>
-              {renderFormattedList(parsedRecommendation['Top Consumers'])}
+              <p>{parsedRecommendation['Top Consumers']}</p>
             </CardContent>
           </Card>
 
@@ -404,12 +306,8 @@ export default function CropDashboard() {
               <CardTitle className="flex items-center"><AlertTriangle className="mr-2" /> Percentage of Risk</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
-                <p className="text-2xl font-bold mb-2 whitespace-pre-line">
-                  {getDisplayValue(parsedRecommendation['Percentage of Risk'])}
-                </p>
-                <Progress value={getRiskValue(parsedRecommendation['Percentage of Risk'])} className="mt-2" />
-              </div>
+              <p className="text-2xl font-bold mb-2">{parsedRecommendation['Percentage of Risk']}</p>
+              <Progress value={parseInt(parsedRecommendation['Percentage of Risk'])} className="mt-2" />
             </CardContent>
           </Card>
 
@@ -418,7 +316,7 @@ export default function CropDashboard() {
               <CardTitle className="flex items-center"><BookOpen className="mr-2" /> Blog Cards</CardTitle>
             </CardHeader>
             <CardContent>
-              {renderFormattedList(parsedRecommendation['Blog Cards'])}
+              <p>{parsedRecommendation['Blog Cards']}</p>
             </CardContent>
           </Card>
         </div>
